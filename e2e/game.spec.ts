@@ -358,7 +358,7 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await open(page);
     await noOverflow(page);
-    for (const name of ['Help', 'Settings']) {
+    for (const name of ['Help', 'Settings', 'Switch to dark mode']) {
       const box = await page.getByRole('button', { name, exact: true }).boundingBox();
       expect(box!.width).toBeGreaterThanOrEqual(44);
       expect(box!.height).toBeGreaterThanOrEqual(44);
@@ -589,4 +589,39 @@ test('opening screen states the rule, then hands over to the start page', async 
   await page.reload();
   await expect(page.locator('.splash')).toHaveCount(0);
   await expect(page.getByText('Round 1 of 5')).toBeVisible();
+});
+
+test('dark mode follows the device, can be toggled from the header, and is remembered', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await open(page);
+  const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const darkBg = 'rgb(18, 20, 18)';
+  const lightBg = 'rgb(247, 243, 232)';
+  expect(await bg()).toBe(darkBg); // nothing chosen yet: follows the device
+  await expect(page.getByRole('button', { name: 'Switch to light mode' })).toBeVisible();
+  await noOverflow(page);
+
+  // the exhibit cases stay lit, so objects look the same in both themes
+  await page.getByRole('button', { name: "Play today's Misfit" }).click();
+  expect(await page.locator('button.cell').first().evaluate((e) => getComputedStyle(e).backgroundColor)).toBe('rgb(255, 253, 247)');
+  expect(await page.locator('.label').first().evaluate((e) => getComputedStyle(e).color)).toBe('rgb(236, 232, 220)');
+
+  // header toggle pins light, even though the device is dark, and survives a reload
+  await page.getByRole('button', { name: 'Switch to light mode' }).click();
+  await expect.poll(bg).toBe(lightBg);
+  await page.reload();
+  await expect.poll(bg).toBe(lightBg);
+  await expect(page.getByText('Round 1 of 5')).toBeVisible(); // toggling did not disturb the game
+  await page.getByRole('button', { name: 'Switch to dark mode' }).click();
+  await expect.poll(bg).toBe(darkBg);
+
+  // Settings offers the same choice, plus going back to the device setting
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.getByRole('radio', { name: 'Dark', exact: true })).toBeChecked();
+  await page.getByRole('radio', { name: 'Light', exact: true }).check();
+  await expect.poll(bg).toBe(lightBg);
+  await page.getByRole('radio', { name: 'Match my device' }).check();
+  await expect.poll(bg).toBe(darkBg);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect.poll(bg).toBe(lightBg); // follows a live change on the device
 });

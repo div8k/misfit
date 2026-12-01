@@ -6,11 +6,11 @@ import { editionFor, formatDateLabel, formatRefreshLocal, getDaily, nextRefresh,
 import { career, roundPoints, summarize } from './engine/scoring.ts';
 import { loadSession, resumeActive } from './engine/session.ts';
 import { BANDS, parseChallenge } from './engine/share.ts';
-import { computeStreak, createStore, DEFAULT_SETTINGS, type Settings, type StorageLike } from './engine/storage.ts';
+import { computeStreak, createStore, DEFAULT_SETTINGS, type Settings, type StorageLike, type Theme } from './engine/storage.ts';
 import type { ResolvedScene, RunState } from './engine/types.ts';
 import { Board } from './ui/Board.tsx';
 import { Gallery } from './ui/Gallery.tsx';
-import { usePrefersReducedMotion } from './ui/hooks.ts';
+import { usePrefersDark, usePrefersReducedMotion } from './ui/hooks.ts';
 import { Mascot, Modal, Wordmark } from './ui/parts.tsx';
 import { Play } from './ui/Play.tsx';
 import { Replay, Results } from './ui/Results.tsx';
@@ -32,6 +32,17 @@ function openStorage(): StorageLike | null {
   }
 }
 const store = createStore(openStorage(), (op) => track('storage_error', { props: { op } }));
+
+/** 'system' leaves the choice to the device; light or dark pins it. Also keeps the browser bar colour in step. */
+function applyTheme(theme: Theme, deviceDark: boolean) {
+  const root = document.documentElement;
+  if (theme === 'system') delete root.dataset.theme;
+  else root.dataset.theme = theme;
+  const dark = theme === 'dark' || (theme === 'system' && deviceDark);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#121412' : '#F7F3E8');
+}
+// Apply the saved choice before the first render, so a returning player doesn't see the other theme flash up.
+applyTheme(store.getSettings().theme, typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches);
 
 // No invented domain: use the configured site URL, or wherever the page is being served from.
 const siteBase = import.meta.env.PUBLIC_SITE_URL || location.origin + location.pathname.replace(/[^/]*$/, '');
@@ -109,6 +120,9 @@ export default function App() {
   // Opening screen: the big wordmark and the one rule of the game. Shown when arriving at the start page.
   const [splash, setSplash] = useState<'show' | 'leaving' | 'gone'>(initial.view === 'intro' ? 'show' : 'gone');
   const reduced = usePrefersReducedMotion() || settings.reduceMotion;
+  const deviceDark = usePrefersDark();
+  const isDark = settings.theme === 'dark' || (settings.theme === 'system' && deviceDark);
+  useEffect(() => applyTheme(settings.theme, deviceDark), [settings.theme, deviceDark]);
   const soundRef = useRef(settings.sound);
   useEffect(() => {
     soundRef.current = settings.sound;
@@ -322,6 +336,24 @@ export default function App() {
           <Wordmark />
         </button>
         <div className="header-actions">
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={isDark ? 'Light mode' : 'Dark mode'}
+            onClick={() => setSettings({ ...settings, theme: isDark ? 'light' : 'dark' })}
+          >
+            {isDark ? (
+              <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+                <circle cx="11" cy="11" r="4.2" fill="none" stroke="currentColor" strokeWidth="2" />
+                <path d="M11 1.8v2.6M11 17.6v2.6M1.8 11h2.6M17.6 11h2.6M4.5 4.5l1.8 1.8M15.7 15.7l1.8 1.8M4.5 17.5l1.8-1.8M15.7 6.3l1.8-1.8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+            ) : (
+              <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+                <path d="M17.8 13.6A7.6 7.6 0 0 1 8.4 4.2a7.6 7.6 0 1 0 9.4 9.4Z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+              </svg>
+            )}
+          </button>
           <button type="button" className="icon-btn" aria-label="Help" onClick={() => setOverlay('help')}>
             <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
               <circle cx="11" cy="11" r="9" fill="none" stroke="currentColor" strokeWidth="2" />
@@ -499,6 +531,21 @@ export default function App() {
           }}
         >
           <div className="settings">
+            <fieldset className="variant">
+              <legend>Appearance</legend>
+              {(
+                [
+                  ['system', 'Match my device'],
+                  ['light', 'Light'],
+                  ['dark', 'Dark'],
+                ] as const
+              ).map(([value, text]) => (
+                <label className="toggle" key={value}>
+                  <input type="radio" name="theme" checked={settings.theme === value} onChange={() => setSettings({ ...settings, theme: value })} />
+                  <span>{text}</span>
+                </label>
+              ))}
+            </fieldset>
             <label className="toggle">
               <input type="checkbox" checked={settings.sound} onChange={(e) => setSettings({ ...settings, sound: e.target.checked })} />
               <span>Sound effects</span>

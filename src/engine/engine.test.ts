@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CATALOG } from '../content/index.ts';
 import { newRun, reduce, type Action } from './game.ts';
@@ -462,7 +463,7 @@ describe('8. invalid content and storage problems', () => {
     const store = createStore(throwing, (op) => errors.push(op));
     const { run } = start();
     expect(() => store.saveRun(run)).not.toThrow();
-    expect(store.getSettings()).toEqual({ sound: false, reduceMotion: false, variant: 'A', practiced: false });
+    expect(store.getSettings()).toEqual({ sound: false, reduceMotion: false, variant: 'A', practiced: false, theme: 'system' });
     expect(errors.length).toBeGreaterThan(0);
     expect(createStore(null).persistent).toBe(false);
   });
@@ -601,7 +602,7 @@ describe('security and robustness fuzzing', () => {
   });
 });
 
-describe('9. colour contrast of the actual text/background pairs', () => {
+describe('9. colour contrast of the actual text/background pairs, in both themes', () => {
   const lum = (hex: string) => {
     const [r, g, b] = [1, 3, 5].map((i) => {
       const c = parseInt(hex.slice(i, i + 2), 16) / 255;
@@ -613,22 +614,49 @@ describe('9. colour contrast of the actual text/background pairs', () => {
     const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
     return (hi + 0.05) / (lo + 0.05);
   };
-  const c = { paper: '#F7F3E8', surface: '#FFFDF7', ink: '#202322', muted: '#5C625D', edge: '#7F857F', blue: '#234BE0', blueSoft: '#E8EDFF', coral: '#B83226', coralSoft: '#FCEAE5', green: '#216548', greenSoft: '#E3F1E8', white: '#FFFFFF' };
+  // Read the colour tokens straight from the stylesheet so the test can't drift from it.
+  const css = readFileSync(new URL('../index.css', import.meta.url), 'utf8');
+  const tokens = (block: string) => {
+    const out: Record<string, string> = { white: '#FFFFFF' };
+    for (const m of block.matchAll(/--([a-z-]+):\s*(#[0-9A-Fa-f]{6})/g)) out[m[1]] = m[2];
+    return out;
+  };
+  const light = tokens(css.slice(css.indexOf(':root {'), css.indexOf('}', css.indexOf(':root {'))));
+  const darkStart = css.indexOf(":root[data-theme='dark'] {");
+  const dark = { ...light, ...tokens(css.slice(darkStart, css.indexOf('}', darkStart))) };
 
-  it('normal text is at least 4.5:1', () => {
-    const pairs: [string, string][] = [
-      [c.ink, c.paper], [c.ink, c.surface], [c.muted, c.paper], [c.muted, c.surface],
-      [c.white, c.blue], [c.white, c.coral], [c.blue, c.surface], [c.blue, c.paper],
-      [c.coral, c.paper], [c.coral, c.surface], [c.coral, c.coralSoft],
-      [c.green, c.paper], [c.green, c.surface], [c.green, c.greenSoft],
-      [c.ink, c.blueSoft], [c.ink, c.coralSoft], [c.surface, c.ink],
-    ];
-    for (const [fg, bg] of pairs) expect(ratio(fg, bg), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
-  });
+  for (const [name, c] of [['light', light], ['dark', dark]] as const) {
+    it(`${name}: normal text is at least 4.5:1`, () => {
+      const pairs: [string, string][] = [
+        ['ink', 'paper'], ['ink', 'surface'], ['muted', 'paper'], ['muted', 'surface'],
+        ['white', 'btn'], ['white', 'btn-hover'], ['white', 'danger'], ['blue', 'surface'], ['blue', 'paper'],
+        ['coral', 'paper'], ['coral', 'surface'], ['coral', 'coral-soft'],
+        ['green', 'paper'], ['green', 'surface'], ['green', 'green-soft'],
+        ['ink', 'blue-soft'], ['ink', 'coral-soft'], ['surface', 'ink'],
+        // inside the exhibit cases, which stay lit in both themes
+        ['stage-ink', 'stage'], ['stage-ink', 'stage-selected'], ['stage-coral', 'stage'], ['stage-green', 'stage'],
+      ];
+      for (const [fg, bg] of pairs) {
+        expect(c[fg], fg).toBeDefined();
+        expect(c[bg], bg).toBeDefined();
+        expect(ratio(c[fg], c[bg]), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+      }
+    });
 
-  it('control boundaries and silhouettes are at least 3:1', () => {
-    const pairs: [string, string][] = [[c.edge, c.paper], [c.edge, c.surface], [c.blue, c.blueSoft], [c.coral, c.coralSoft], [c.ink, c.surface]];
-    for (const [fg, bg] of pairs) expect(ratio(fg, bg), `${fg} on ${bg}`).toBeGreaterThanOrEqual(3);
+    it(`${name}: control boundaries and shadows are at least 3:1`, () => {
+      const pairs: [string, string][] = [
+        ['edge', 'paper'], ['edge', 'surface'], ['blue', 'blue-soft'], ['coral', 'coral-soft'], ['ink', 'surface'],
+        ['lift', 'paper'], ['stage-edge', 'stage'],
+      ];
+      for (const [fg, bg] of pairs) expect(ratio(c[fg], c[bg]), `${fg} on ${bg}`).toBeGreaterThanOrEqual(3);
+    });
+  }
+
+  it('the dark theme really is dark, and is set in both places it applies', () => {
+    expect(lum(dark.paper)).toBeLessThan(0.02);
+    expect(lum(dark.ink)).toBeGreaterThan(0.7);
+    const block = css.slice(darkStart, css.indexOf('}', darkStart));
+    expect(css).toContain(`@media (prefers-color-scheme: dark) {\n  :root:not([data-theme='light']) {\n${block.slice(block.indexOf('\n') + 1)}`.slice(0, 120));
   });
 });
 

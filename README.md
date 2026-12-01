@@ -85,6 +85,12 @@ scripts/        Content validator CLI
 - **Fonts.** The original Bricolage Grotesque and DM Sans were replaced with two pixel fonts: Press Start 2P for the logo and the big score, and Jersey 15 for all other text. Both are self-hosted and under the SIL Open Font License (texts in `licenses/`). Small text was enlarged because Jersey 15 runs small, and fake bold is switched off so the pixels stay crisp.
 - **Picking an object** now lifts it off the board with a hard, blocky drop shadow; buttons have a matching pressed-key shadow.
 
+### Dark mode (30 November 2026)
+
+- The game follows the device's light or dark setting by default. A sun/moon button in the header switches it directly, and Settings → Appearance offers Match my device, Light or Dark. The choice is remembered on this device and applied before the first render.
+- The exhibit cases stay lit (the same pale background as in light mode), so every object is drawn exactly the same way in both themes; only the page around them goes dark.
+- The contrast unit tests now read the colour tokens straight from `src/index.css` and check both themes.
+
 ## Small things that came from the research
 
 - **Unlimited practice.** The first practice is the fixed teaching round; every one after that is a fresh random round. Practice never touches the daily score or streak.
@@ -129,9 +135,9 @@ Run on 15 November 2026, macOS, Node 26.13, Chromium (Playwright headless).
 | Check | Result |
 |---|---|
 | `npm run typecheck` | Pass |
-| `npm test` | 45/45 pass |
-| `npm run test:e2e` | 32/32 pass (31 desktop Chromium, 1 touch-emulated phone) |
-| `npm run test:e2e:build` | 32/32 pass against the production build with its security policy |
+| `npm test` | 48/48 pass |
+| `npm run test:e2e` | 33/33 pass (32 desktop Chromium, 1 touch-emulated phone) |
+| `npm run test:e2e:build` | 33/33 pass against the production build with its security policy |
 | `npm run validate:content` | Pass; 166 objects, 6 hand-made scenes, 180/180 date+seed combinations generate |
 | `npm run validate:content -- --public` | Pass: no object is unverified (160 checked or by-name, 6 typical) (a unit test confirms one unverified object still blocks publication) |
 | `npm run build` | Pass. JS about 330 kB raw, **about 104 kB gzip** (target < 200 kB); CSS 4.2 kB gzip; fonts 37–41 kB each for the Latin subsets |

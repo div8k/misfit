@@ -23,8 +23,12 @@ export interface Settings {
   variant: Variant;
   /** True once the fixed teaching round has been finished; practice is random after that. */
   practiced: boolean;
+  /** 'system' follows the device's light or dark setting. */
+  theme: Theme;
 }
-export const DEFAULT_SETTINGS: Settings = { sound: false, reduceMotion: false, variant: 'A', practiced: false };
+
+export type Theme = 'system' | 'light' | 'dark';
+export const DEFAULT_SETTINGS: Settings = { sound: false, reduceMotion: false, variant: 'A', practiced: false, theme: 'system' };
 
 export interface ActivePointer {
   mode: Mode;
@@ -213,6 +217,7 @@ export function createStore(backend: StorageLike | null, onError: (op: string) =
           reduceMotion: p.reduceMotion === true,
           variant: p.variant === 'B' ? 'B' : 'A',
           practiced: p.practiced === true,
+          theme: p.theme === 'light' || p.theme === 'dark' ? p.theme : 'system',
         };
       } catch {
         return { ...DEFAULT_SETTINGS };
